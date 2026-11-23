@@ -94,9 +94,10 @@ Any student in a mapped group or DM can use these commands:
 
 | Command | Description | Example |
 | :--- | :--- | :--- |
-| `/today` or `/classes` | Today's DCIT class schedule, times, and venues | `/today` |
-| `/nextclass` | Shows the upcoming DCIT class today | `/nextclass` |
-| `/timetable [day]` | Shows weekly DCIT schedule (or filter by day) | `/timetable mon` or `/timetable` |
+| `/today` or `/classes` | Today's DCIT & STAT class schedule, times, and venues | `/today` |
+| `/nextclass` | Shows the upcoming class today | `/nextclass` |
+| `/timetable [day]` | Shows weekly schedule (or filter by day) | `/timetable mon` or `/timetable` |
+| `/session` | Request a 10-minute 1-on-1 private chat in DMs (once a day) | `/session` |
 | `/deadlines` | Lists all upcoming Sakai assignments & quizzes | `/deadlines` |
 | `/ask <question>` | Ask the AI assistant course/study questions | `/ask summarize subnetting in computer networks` |
 | `/help` | Displays command overview | `/help` |
@@ -239,3 +240,26 @@ If you see old courses like `CBAS 210` in Coolify logs:
    ```
 3. Click **Save** and **Redeploy**.
 4. The scraper will ignore `CBAS` and monitor only your active DCIT courses.
+
+---
+
+### Example F: Requesting a 10-Minute 1-on-1 Chat Session
+1. Inside a course WhatsApp group, a student types:
+   ```text
+   /session
+   ```
+2. The bot responds in the group:
+   ```text
+   ✅ 1-on-1 Session Started! I've sent you a direct message. You have 10 minutes to chat with me privately in DMs.
+   ```
+3. The bot sends a DM to that student:
+   ```text
+   👋 Hello! Your 10-minute private chat session has started.
+
+   You can now text me directly, ask questions, or send images here like a personal chatbot—no need to use /ask or tag me.
+
+   ⏰ Time limit: 10 minutes (1 session per day).
+   Type /end anytime if you want to wrap up early.
+   ```
+4. For the next 10 minutes, the student can text the bot directly in DM without commands.
+5. When the 10 minutes are up, the session automatically concludes until the next day!

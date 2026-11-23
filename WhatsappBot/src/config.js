@@ -53,6 +53,7 @@ export const config = {
   usageFile: path.join(dataDir, 'llm_usage.json'),
   stateFile: path.join(dataDir, 'bot_state.json'),
   cursorFile: path.join(dataDir, 'outbox_cursor.json'),
+  sessionsFile: path.join(dataDir, 'sessions.json'),
 
   adminNumbers: numberList('ADMIN_NUMBERS'),
 

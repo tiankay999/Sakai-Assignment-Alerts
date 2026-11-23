@@ -33,7 +33,7 @@ import { isGroupJid, normalizeNumber, senderIdentifiers } from './util.js';
 import { timetableManager } from './timetable.js';
 
 /** Commands anyone may use. Everything else is admin-only. */
-const PUBLIC_COMMANDS = new Set(['ask', 'help', 'deadlines', 'id', 'today', 'classes', 'nextclass', 'timetable']);
+const PUBLIC_COMMANDS = new Set(['ask', 'help', 'deadlines', 'id', 'today', 'classes', 'nextclass', 'timetable', 'session', 'chat', 'end', 'stopsession']);
 
 function parse(text) {
   const prefix = config.commandPrefix;
@@ -52,6 +52,7 @@ function helpText(isAdmin) {
     `${p}today / ${p}classes — today's class schedule & venues (or free day notice)`,
     `${p}nextclass — upcoming class today`,
     `${p}timetable [day] — full Level 300 timetable (e.g. ${p}timetable mon)`,
+    `${p}session — request a 10-minute 1-on-1 private chat session in DMs (once per day)`,
     `${p}deadlines — outstanding assignments and quizzes`,
     `${p}ask <question> — ask the study assistant (you can also @mention or reply to me)`,
     `${p}help — this message`,
@@ -183,6 +184,19 @@ export function createCommands({ whatsapp, broadcaster, assistant }) {
 
       case 'deadlines':
         return deadlinesText();
+
+      case 'session':
+      case 'chat': {
+        if (!isGroupJid(chatJid)) {
+          return `👋 To request a private 1-on-1 chat session, please send ${config.commandPrefix}session inside your course WhatsApp group!`;
+        }
+        return { sessionRequest: true };
+      }
+
+      case 'end':
+      case 'stopsession': {
+        return { endSessionRequest: true };
+      }
 
       case 'today':
       case 'classes':

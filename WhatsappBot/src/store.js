@@ -25,7 +25,7 @@ function ensureDir(dir) {
   }
 }
 
-class JsonStore {
+export class JsonStore {
   constructor(file, defaults) {
     this.file = file;
     this.defaults = defaults;

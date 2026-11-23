@@ -17,6 +17,7 @@ import { createAssistant } from './assistant.js';
 import { createCommands } from './commands.js';
 import { startOutboxWatcher } from './outbox.js';
 import { timetableManager } from './timetable.js';
+import { sessionManager } from './sessions.js';
 import { botState, isMuted } from './store.js';
 import {
   contextInfoOf,
@@ -84,19 +85,95 @@ async function main() {
       const isAdmin = identifiers.some((d) => config.adminNumbers.includes(d));
       const muted = isMuted(identifiers);
       const inGroup = isGroupJid(chatJid);
-      const dmNotice = `👋 Hey! I'm a group-based bot — I only respond and send class/assignment alerts inside our WhatsApp course group(s). Please tag me or use commands like ${config.commandPrefix}ask or ${config.commandPrefix}today there!`;
+      const dmNotice = `👋 Hey! I'm a group-based bot — I only respond and send class/assignment alerts inside our WhatsApp course group(s).\n\n💡 *Need 1-on-1 help?* Type *${config.commandPrefix}session* in your course group to unlock a 10-minute private chat session with me (once per day)!`;
+
+      // Check for active private 1-on-1 session in DMs
+      const activeSession = !inGroup ? sessionManager.getActiveSession(identifiers, chatJid) : null;
 
       // --- Commands -------------------------------------------------------
       if (text.startsWith(config.commandPrefix)) {
-        // In DMs, non-admins can only run /id; all other DM commands get the group-only notice.
         const parsedCmd = commands.parse(text);
-        if (!inGroup && !isAdmin && parsedCmd?.name !== 'id') {
-          if (!muted) await whatsapp.sendNow(chatJid, dmNotice, { quoted: msg });
+
+        // In DMs, if user has an active session and wants to end it early
+        if (!inGroup && activeSession?.active && ['end', 'stopsession'].includes(parsedCmd?.name)) {
+          sessionManager.endSession(identifiers, chatJid);
+          await whatsapp.sendNow(
+            chatJid,
+            `👋 *Session Ended*\n\nYour private session has been closed. You can request another session tomorrow from your course group, or continue chatting with me in the group!`,
+            { quoted: msg },
+          );
+          return;
+        }
+
+        // In DMs without an active session, non-admins can only run /id; others get guidance.
+        if (!inGroup && !isAdmin && !activeSession?.active && parsedCmd?.name !== 'id') {
+          if (!muted) {
+            if (parsedCmd?.name === 'session' || parsedCmd?.name === 'chat') {
+              await whatsapp.sendNow(
+                chatJid,
+                `👋 To start a 10-minute private chat session, please send *${config.commandPrefix}session* inside your course WhatsApp group!`,
+                { quoted: msg },
+              );
+            } else {
+              await whatsapp.sendNow(chatJid, dmNotice, { quoted: msg });
+            }
+          }
           return;
         }
 
         const result = await commands.handle({ msg, chatJid, text, isAdmin });
         if (result === null || result === undefined) return;
+
+        // /session request from a group
+        if (typeof result === 'object' && 'sessionRequest' in result) {
+          const senderRaw = senderJid(msg) || '';
+          const dmJid = senderRaw.includes('@')
+            ? senderRaw.split(':')[0] + (senderRaw.endsWith('@lid') ? '@lid' : '@s.whatsapp.net')
+            : `${identifiers[0]}@s.whatsapp.net`;
+
+          const check = sessionManager.canStartSession(identifiers);
+          if (!check.allowed) {
+            if (check.reason === 'active') {
+              const remainingMins = Math.max(1, Math.ceil((check.remainingMs || 0) / 60000));
+              await whatsapp.sendNow(
+                chatJid,
+                `⏳ You already have an active 1-on-1 session running right now! Check your DMs with me. It expires in about ${remainingMins} minute${remainingMins === 1 ? '' : 's'}.`,
+                { quoted: msg },
+              );
+            } else {
+              await whatsapp.sendNow(
+                chatJid,
+                `⚠️ You have already used your 10-minute private session for today. Each student gets 1 session per day. You can request another session tomorrow, or ask your questions here in the group using @${config.botName} or ${config.commandPrefix}ask!`,
+                { quoted: msg },
+              );
+            }
+            return;
+          }
+
+          const userKey = identifiers[0] || jidDigits(senderRaw) || senderRaw;
+          sessionManager.startSession(userKey, dmJid, async () => {
+            try {
+              await whatsapp.sendNow(
+                dmJid,
+                `⏰ *Time's up!* Your 10-minute private chat session for today has ended. Hope that was helpful!\n\nYou can request another session tomorrow from your course group with *${config.commandPrefix}session*, or chat with me in the group anytime.`,
+              );
+            } catch (err) {
+              logger.debug({ err: err.message }, 'could not send session expiration DM');
+            }
+          });
+
+          await whatsapp.sendNow(
+            chatJid,
+            `✅ *1-on-1 Session Started!* I've sent you a direct message. You have *10 minutes* to chat with me privately in DMs.`,
+            { quoted: msg },
+          );
+
+          await whatsapp.sendNow(
+            dmJid,
+            `👋 *Hello! Your 10-minute private chat session has started.*\n\nYou can now text me directly, ask questions, or send images here like a personal chatbot—no need to use ${config.commandPrefix}ask or tag me.\n\n⏰ *Time limit:* 10 minutes (1 session per day).\nType *${config.commandPrefix}end* anytime if you want to wrap up early.`,
+          );
+          return;
+        }
 
         // /ask is routed through the same assistant path as an @mention.
         if (typeof result === 'object' && 'assistantQuestion' in result) {
@@ -120,8 +197,39 @@ async function main() {
 
       // --- Direct Messages (non-commands) ---------------------------------
       if (!inGroup) {
-        if (!muted) await whatsapp.sendNow(chatJid, dmNotice, { quoted: msg });
-        return;
+        if (muted) return;
+
+        // 1. Session just expired
+        if (activeSession?.expired) {
+          await whatsapp.sendNow(
+            chatJid,
+            `⏰ *Session Expired*\n\nYour 10-minute private chat session for today has ended. You can request another session tomorrow from your course WhatsApp group with *${config.commandPrefix}session*, or continue asking questions in the group!`,
+            { quoted: msg },
+          );
+          return;
+        }
+
+        // 2. Active 1-on-1 chatbot session in progress!
+        if (activeSession?.active) {
+          const images = hasImage ? await whatsapp.extractImages(msg) : [];
+          await answer({
+            chatJid,
+            msg,
+            question: text || 'Please check this image and help me.',
+            quotedText: quoted?.text || '',
+            images,
+            identifiers,
+            muted,
+            isAdmin: true, // grant unthrottled access during their allocated 10-minute private session
+          });
+          return;
+        }
+
+        // 3. No active session and not an admin
+        if (!isAdmin) {
+          await whatsapp.sendNow(chatJid, dmNotice, { quoted: msg });
+          return;
+        }
       }
 
       // --- Assistant triggers (group-only) --------------------------------
