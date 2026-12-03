@@ -47,6 +47,11 @@ services:
       LOGIN_METHOD: ${LOGIN_METHOD}
       BOT_NUMBER: ${BOT_NUMBER}
       PAIRING_CODE: ${PAIRING_CODE}
+      # --- daily messages ---
+      MOTIVATION_TIME: ${MOTIVATION_TIME}
+      RAMZY_TIMES_PER_DAY: ${RAMZY_TIMES_PER_DAY}
+      RAMZY_START: ${RAMZY_START}
+      RAMZY_END: ${RAMZY_END}
       # --- assistant ---
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       GEMINI_MODEL: ${GEMINI_MODEL}

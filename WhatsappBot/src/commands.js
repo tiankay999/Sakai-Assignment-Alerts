@@ -72,6 +72,8 @@ function helpText(isAdmin) {
       `${p}ad clear <group|all> — remove it`,
       `${p}mute <number> / ${p}unmute <number> — block a user from the assistant`,
       `${p}pause / ${p}resume — stop or restart broadcasting`,
+      `${p}motivation [on|off|now] — daily morning motivation`,
+      `${p}ramzy [on|off|now] — the daily "adey pity Ramzy" messages`,
     );
   }
   return lines.join('\n');
@@ -88,7 +90,7 @@ function formatMapping() {
     .join('\n');
 }
 
-export function createCommands({ whatsapp, broadcaster, assistant }) {
+export function createCommands({ whatsapp, broadcaster, assistant, daily }) {
   async function statusText() {
     const wa = whatsapp.status();
     const scraper = scraperStatus();
@@ -380,6 +382,22 @@ export function createCommands({ whatsapp, broadcaster, assistant }) {
       case 'resume':
         setPaused(false);
         return 'Broadcasting resumed.';
+
+      case 'motivation':
+      case 'ramzy': {
+        if (!daily) return 'Daily messages are not available.';
+        const action = (args[0] ?? '').toLowerCase();
+        if (action === 'on' || action === 'off') {
+          daily.setEnabled(name, action === 'on');
+          return `${name === 'ramzy' ? 'Ramzy messages' : 'Morning motivation'} turned ${action}.`;
+        }
+        if (action === 'now') {
+          if (botState.data.paused) return 'Broadcasting is paused. Run /resume first.';
+          const sent = name === 'ramzy' ? await daily.sendRamzy() : await daily.sendMotivation();
+          return `Sent to ${sent} group(s).`;
+        }
+        return daily.statusText();
+      }
 
       case 'whereto': {
         // Diagnostic: which groups would receive items for a given course.

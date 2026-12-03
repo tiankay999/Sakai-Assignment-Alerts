@@ -15,6 +15,7 @@ import { createWhatsApp } from './whatsapp.js';
 import { createBroadcaster } from './broadcaster.js';
 import { createAssistant } from './assistant.js';
 import { createCommands } from './commands.js';
+import { createDaily } from './daily.js';
 import { startOutboxWatcher } from './outbox.js';
 import { timetableManager } from './timetable.js';
 import { sessionManager } from './sessions.js';
@@ -252,7 +253,8 @@ async function main() {
   });
 
   const broadcaster = createBroadcaster({ whatsapp });
-  const commands = createCommands({ whatsapp, broadcaster, assistant });
+  const daily = createDaily({ whatsapp });
+  const commands = createCommands({ whatsapp, broadcaster, assistant, daily });
 
   /** Shared assistant path for /ask, @mentions, DMs, and replies. */
   async function answer({
@@ -311,6 +313,9 @@ async function main() {
   const reminderTimer = setInterval(() => {
     timetableManager.checkAndDispatchAlerts({ whatsapp, broadcaster }).catch((err) => {
       logger.error({ err: err.message }, 'error in class reminder tick');
+    });
+    daily.tick().catch((err) => {
+      logger.error({ err: err.message }, 'error in daily messages tick');
     });
   }, 60_000);
 
