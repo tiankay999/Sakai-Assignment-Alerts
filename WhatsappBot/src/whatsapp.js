@@ -18,7 +18,7 @@ import { config } from './config.js';
 import { logger, baileysLogger } from './logger.js';
 import { jidDigits, quotedInfoOf, randomBetween, sleep, unwrapMessage } from './util.js';
 
-// Baileys ships as CJS. Verified against 6.7.24: the socket factory is the
+// Verified against Baileys 7.0.1 (ESM): the socket factory is the
 // default export and everything else is a named export. The fallback keeps
 // this working if a future release moves the factory to a named export.
 const makeWASocket = baileys.default ?? baileys.makeWASocket;
