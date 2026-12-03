@@ -33,6 +33,16 @@ const {
 
 const MAX_BACKOFF_MS = 60_000;
 
+// RESET_AUTH must only act once per process start. connect() also runs on every
+// reconnect - including the mandatory restart WhatsApp forces right after a QR
+// scan - and wiping the creds there throws away the link that was just made.
+let resetAuthPending = process.env.RESET_AUTH === 'true';
+
+function wipeAuth(reason) {
+  logger.warn({ authDir: config.authDir, reason }, 'wiping baileys auth directory for a clean link');
+  fs.rmSync(config.authDir, { recursive: true, force: true });
+}
+
 export function createWhatsApp({ onMessage }) {
   let sock = null;
   let connected = false;
@@ -136,9 +146,9 @@ export function createWhatsApp({ onMessage }) {
   }
 
   async function connect() {
-    if (process.env.RESET_AUTH === 'true') {
-      logger.warn({ authDir: config.authDir }, 'RESET_AUTH=true detected: wiping baileys_auth directory for a clean link');
-      fs.rmSync(config.authDir, { recursive: true, force: true });
+    if (resetAuthPending) {
+      resetAuthPending = false;
+      wipeAuth('RESET_AUTH=true');
     }
     fs.mkdirSync(config.authDir, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
@@ -183,11 +193,23 @@ export function createWhatsApp({ onMessage }) {
         lastDisconnectReason = statusCode ?? 'unknown';
 
         if (statusCode === DisconnectReason.loggedOut) {
+          // The saved creds are dead. Wipe them and reconnect so a fresh QR /
+          // pairing code is offered instead of the bot sitting idle forever.
           loggedOut = true;
-          logger.error(
-            { authDir: config.authDir },
-            'the bot number was logged out on the phone. Delete the auth directory and restart to re-link.',
-          );
+          lastPairingRequestAt = 0;
+          logger.error('the bot number was logged out on the phone - starting a fresh link');
+          wipeAuth('logged out');
+          setTimeout(() => {
+            connect().catch((err) => logger.error({ err: err.message }, 'reconnect failed'));
+          }, 2000);
+          return;
+        }
+
+        // WhatsApp closes the socket with 515 right after a successful QR scan
+        // and expects an immediate reconnect with the newly saved creds.
+        if (statusCode === DisconnectReason.restartRequired) {
+          logger.info('link accepted, restarting the connection');
+          connect().catch((err) => logger.error({ err: err.message }, 'reconnect failed'));
           return;
         }
 
